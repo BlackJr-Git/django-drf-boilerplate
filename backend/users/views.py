@@ -3,6 +3,7 @@ from .serializers import UserSerializer, UserRegistrationSerializer
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework_simplejwt.tokens import RefreshToken
 
 class CurrentUserView(APIView):
     permission_classes = [IsAuthenticated]
@@ -64,3 +65,37 @@ class UserRegistrationView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+class LogoutView(APIView):
+    def post(self, request):
+        try:
+            refresh_token = request.data["refresh"]
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+            return Response(status=status.HTTP_205_RESET_CONTENT)
+        except Exception as e:
+            return Response(status=status.HTTP_400_BAD_REQUEST)
+
+
+class ResetPasswordView(APIView):
+    def post(self, request):
+        try:
+            email = request.data["email"]
+            user = User.objects.filter(email=email).first()
+            if user:
+                # Générer un token de réinitialisation
+                reset_token = str(uuid.uuid4())
+                user.reset_token = reset_token
+                user.save()
+                
+                # Envoyer le mail de réinitialisation
+                send_mail(
+                    'Réinitialisation de votre mot de passe',
+                    f'Veuillez cliquer sur le lien suivant pour réinitialiser votre mot de passe : http://localhost:3000/reset-password/{reset_token}',
+                    'from@example.com',
+                    [email],
+                    fail_silently=False,
+                )
+                return Response(status=status.HTTP_200_OK)
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            return Response(status=status.HTTP_500_INTERNAL_SERVER_ERROR)
